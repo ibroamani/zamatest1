@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Zama</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #f4f4f4;
+            padding: 20px;
+        }
+
+        h1 {
+            text-align: center;
+        }
+
+        .quiz {
+            background: #fff;
+            padding: 20px;
+            border-radius: 10px;
+            max-width: 600px;
+            margin: auto;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+
+        .question {
+            margin-bottom: 15px;
+        }
+
+        .options label {
+            display: block;
+            margin-bottom: 8px;
+            cursor: pointer;
+        }
+
+        button {
+            padding: 10px 20px;
+            background: #007bff;
+            color: #fff;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+        }
+
+        button:hover {
+            background: #0056b3;
+        }
+
+        .result {
+            margin-top: 20px;
+            font-weight: bold;
+            text-align: center;
+        }
+    </style>
+</head>
+
+<body>
+
+    <h1>Zama Protocol Quiz</h1>
+    <div class="quiz" id="loginSection" aria-labelledby="loginTitle">
+        <h2 id="loginTitle">Login your Zama Credential</h2>
+        <form id="loginForm" autocomplete="off">
+            <label for="username">Username</label>
+            <input type="text" id="username" name="zama" required aria-required="true" autofocus><br><br>
+            <label for="password">Password</label>
+            <input type="password" id="password" name="zamaFHE-HPU" required aria-required="true"><br><br>
+            <button type="submit">Login</button>
+        </form>
+        <div id="loginError" style="color:red;display:none;" role="alert"></div>
+    </div>
+    <div class="quiz" id="quizSection" style="display:none;">
+        <form id="quizForm" autocomplete="off">
+            <div id="questionContainer"></div>
+            <div style="margin-top:20px;display:flex;justify-content:space-between;align-items:center;">
+                <button type="button" id="prevBtn" style="display:none;">Previous</button>
+                <span id="timer" aria-live="polite" style="font-weight:bold;"></span>
+                <button type="button" id="nextBtn">Next</button>
+            </div>
+        </form>
+        <div class="result" id="result" tabindex="-1"></div>
+    </div>
+
+    <script>
+        // Quiz data
+        const questions = [
+            {
+                text: "What powers the Zama Protocol?",
+                options: ["Ethereum", "FHEVM", "Gateway"],
+                answer: 1
+            },
+            {
+                text: "Which library enables confidential Solidity contracts?",
+                options: ["FHEVM", "Host", "KMS"],
+                answer: 0
+            },
+            {
+                text: "Who verifies encrypted inputs?",
+                options: ["Gateway", "Coprocessors", "Relayer"],
+                answer: 1
+            },
+            {
+                text: "What manages FHE keys?",
+                options: ["Coprocessors", "KMS", "Solidity"],
+                answer: 1
+            },
+            {
+                text: "What orchestrates protocol operations?",
+                options: ["FHEVM", "Gateway", "Host"],
+                answer: 1
+            },
+            {
+                text: "Which contracts manage access control on-chain?",
+                options: ["Relayer", "Host", "Coprocessors"],
+                answer: 1
+            },
+            {
+                text: "What forwards encryption requests off-chain?",
+                options: ["Gateway", "Relayer", "KMS"],
+                answer: 1
+            },
+            {
+                text: "What bridges ciphertexts across chains?",
+                options: ["Coprocessors", "Gateway", "Host"],
+                answer: 1
+            },
+            {
+                text: "Which network rotates FHE keys?",
+                options: ["KMS", "Relayer", "FHEVM"],
+                answer: 0
+            },
+            {
+                text: "Where do encrypted computations occur?",
+                options: ["Host", "Coprocessors", "Gateway"],
+                answer: 1
+            }
+        ];
+
+        // Accessibility: focus management
+        function focusElement(el) {
+            if (el) {
+                el.setAttribute('tabindex', '-1');
+                el.focus();
+            }
+        }
+
+        // Login logic (demo: any non-empty username/password is accepted)
+        document.getElementById('loginForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+            const username = document.getElementById('username').value.trim();
+            const password = document.getElementById('password').value.trim();
+            const errorDiv = document.getElementById('loginError');
+            if (username && password) {
+                document.getElementById('loginSection').style.display = 'none';
+                document.getElementById('quizSection').style.display = '';
+                startQuiz();
+                setTimeout(() => focusElement(document.getElementById('questionContainer')), 100);
+            } else {
+                errorDiv.textContent = 'Please enter both username and password.';
+                errorDiv.style.display = 'block';
+                focusElement(errorDiv);
+            }
+        });
+
+        // Quiz logic
+        let currentQuestion = 0;
+        let userAnswers = Array(questions.length).fill(null);
+        let timerInterval = null;
+        let timeLeft = 30;
+        const timerEl = document.getElementById('timer');
+
+        function renderQuestion(idx) {
+            const q = questions[idx];
+            let html = `<fieldset aria-labelledby="q${idx+1}-legend"><legend id="q${idx+1}-legend">Q${idx+1}. ${q.text}</legend>`;
+            q.options.forEach((opt, i) => {
+                const checked = userAnswers[idx] === i ? 'checked' : '';
+                html += `<label><input type="radio" name="q${idx+1}" value="${i}" ${checked} aria-checked="${checked? 'true':'false'}"> ${opt}</label>`;
+            });
+            html += '</fieldset>';
+            document.getElementById('questionContainer').innerHTML = html;
+            focusElement(document.getElementById('questionContainer'));
+        }
+
+        function startTimer() {
+            timeLeft = 30;
+            timerEl.textContent = `Time left: ${timeLeft}s`;
+            timerEl.style.color = '';
+            if (timerInterval) clearInterval(timerInterval);
+            timerInterval = setInterval(() => {
+                timeLeft--;
+                timerEl.textContent = `Time left: ${timeLeft}s`;
+                if (timeLeft <= 5) timerEl.style.color = 'red';
+                if (timeLeft === 0) {
+                    clearInterval(timerInterval);
+                    timerEl.textContent = 'Time is up!';
+                    disableOptions();
+                    setTimeout(() => goNext(), 1000);
+                }
+            }, 1000);
+        }
+
+        function disableOptions() {
+            const radios = document.querySelectorAll('#questionContainer input[type=radio]');
+            radios.forEach(r => r.disabled = true);
+        }
+
+        function enableOptions() {
+            const radios = document.querySelectorAll('#questionContainer input[type=radio]');
+            radios.forEach(r => r.disabled = false);
+        }
+
+        function goNext() {
+            if (currentQuestion < questions.length - 1) {
+                currentQuestion++;
+                renderQuestion(currentQuestion);
+                updateNav();
+                startTimer();
+            } else {
+                showResult();
+            }
+        }
+
+        function goPrev() {
+            if (currentQuestion > 0) {
+                currentQuestion--;
+                renderQuestion(currentQuestion);
+                updateNav();
+                startTimer();
+            }
+        }
+
+        function updateNav() {
+            document.getElementById('prevBtn').style.display = currentQuestion === 0 ? 'none' : '';
+            document.getElementById('nextBtn').textContent = currentQuestion === questions.length - 1 ? 'Submit' : 'Next';
+            enableOptions();
+        }
+
+        function startQuiz() {
+            currentQuestion = 0;
+            userAnswers = Array(questions.length).fill(null);
+            renderQuestion(currentQuestion);
+            updateNav();
+            startTimer();
+            document.getElementById('result').textContent = '';
+        }
+
+        // Save answer on selection
+        document.getElementById('quizForm').addEventListener('change', function(e) {
+            if (e.target.type === 'radio') {
+                userAnswers[currentQuestion] = parseInt(e.target.value);
+            }
+        });
+
+        document.getElementById('nextBtn').addEventListener('click', function() {
+            if (currentQuestion === questions.length - 1) {
+                showResult();
+            } else {
+                goNext();
+            }
+        });
+        document.getElementById('prevBtn').addEventListener('click', goPrev);
+
+        function showResult() {
+            if (timerInterval) clearInterval(timerInterval);
+            let score = 0;
+            userAnswers.forEach((ans, i) => {
+                if (ans === questions[i].answer) score++;
+            });
+            document.getElementById('quizForm').style.display = 'none';
+            const resultDiv = document.getElementById('result');
+            resultDiv.innerText = `You scored ${score} / ${questions.length}`;
+            focusElement(resultDiv);
+        }
+
+        // Keyboard accessibility: Enter = Next, Shift+Enter = Prev
+        document.getElementById('quizForm').addEventListener('keydown', function(e) {
+            if (e.key === 'Enter') {
+                if (e.shiftKey) {
+                    e.preventDefault();
+                    goPrev();
+                } else {
+                    e.preventDefault();
+                    if (currentQuestion === questions.length - 1) {
+                        showResult();
+                    } else {
+                        goNext();
+                    }
+                }
+            }
+        });
+    </script>
+
+</body>
+
+</html>
